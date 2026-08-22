@@ -47,7 +47,7 @@ if uploaded:
     col1, col2 = st.columns([1, 1])
     with col1:
         st.subheader("Uploaded document")
-        st.image(page, use_container_width=True)
+        st.image(page, width='stretch')
 
     with st.spinner("Running text / layout / image / metadata analysis..."):
         is_pdf = doc["kind"] == "pdf"
@@ -59,11 +59,24 @@ if uploaded:
             text_findings = analyze_text_digital(pages_chars)
             layout_findings = analyze_layout_digital(pages_chars)
             source_note = "digital PDF text layer (high reliability)"
+            words = []
         else:
-            words = extract_words_ocr(page)
-            text_findings = analyze_text_ocr(words)
-            layout_findings = analyze_layout_ocr(words)
-            source_note = "OCR on rasterized page (lower reliability than a digital text layer)"
+            try:
+                words = extract_words_ocr(page)
+                text_findings = analyze_text_ocr(words)
+                layout_findings = analyze_layout_ocr(words)
+                source_note = "OCR on rasterized page (lower reliability than a digital text layer)"
+            except RuntimeError as e:
+                st.error(f"⚠️ Text/layout analysis skipped: {e}")
+                st.info(
+                    "Continuing with image forensics and metadata only — "
+                    "the overall score below reflects a partial analysis."
+                )
+                words = []
+                text_findings = {"anomalies": [], "score": 0, "flagged_lines": [],
+                                  "flagged_words": []}
+                layout_findings = {"anomalies": [], "score": 0, "flagged_fields": []}
+                source_note = "OCR unavailable — text/layout signals not included"
 
         # --- Image forensics ---
         ela_score, heatmap, hot_regions = error_level_analysis(page)
@@ -125,7 +138,7 @@ if uploaded:
 
     with tabs[2]:
         st.image(heatmap, caption="Brighter = higher error level (possible edit/recompression)",
-                  use_container_width=True)
+                  width='stretch')
         for a in image_anomalies:
             st.warning(a)
         if not image_anomalies:
