@@ -3,14 +3,26 @@ Shared helpers: load an uploaded PDF/image, render pages to images,
 and pull text either from the PDF's real text layer (born-digital PDFs)
 or via OCR (scans / photos / flattened PDFs).
 """
-
-import pytesseract
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 import io
 import pymupdf as fitz  # PyMuPDF
 import pdfplumber
-import pytesseract
 from PIL import Image
+
+# pytesseract needs the actual Tesseract *binary* installed on the host,
+# not just the Python package — that's a system-level dependency, so it
+# isn't guaranteed to exist on every deployment target (e.g. Streamlit
+# Community Cloud only auto-installs from requirements.txt, not from
+# apt, unless a packages.txt file is also present — see README).
+# Import it defensively so a missing binary degrades gracefully (OCR
+# path disabled with a clear message) instead of crashing the whole app.
+try:
+    import pytesseract
+    OCR_AVAILABLE = True
+    OCR_IMPORT_ERROR = None
+except Exception as e:  # ImportError if pip package missing, or others
+    pytesseract = None
+    OCR_AVAILABLE = False
+    OCR_IMPORT_ERROR = str(e)
 
 
 def is_pdf(filename: str) -> bool:
@@ -86,8 +98,26 @@ def cluster_by_top(items, top_key, tolerance=3.5):
 
 def extract_words_ocr(pil_image: Image.Image):
     """Return word-level OCR data (text, bbox, confidence) for a scanned/
-    photographed page using Tesseract."""
-    data = pytesseract.image_to_data(pil_image, output_type=pytesseract.Output.DICT)
+    photographed page using Tesseract. Raises a clear RuntimeError (caught
+    by the app UI) if OCR isn't available in this environment, rather than
+    letting a low-level exception crash the whole app."""
+    if not OCR_AVAILABLE:
+        raise RuntimeError(
+            "OCR is unavailable in this environment (pytesseract failed to "
+            f"import: {OCR_IMPORT_ERROR}). This document needs OCR because it "
+            "has no digital text layer. See README for enabling OCR on your "
+            "deployment target."
+        )
+    try:
+        data = pytesseract.image_to_data(pil_image, output_type=pytesseract.Output.DICT)
+    except pytesseract.TesseractNotFoundError:
+        raise RuntimeError(
+            "The Tesseract OCR engine binary isn't installed on this host "
+            "(the Python package is present, but the underlying program "
+            "isn't). On Streamlit Community Cloud, add a packages.txt file "
+            "with a line containing 'tesseract-ocr' next to requirements.txt "
+            "and reboot the app. See README for details."
+        )
     words = []
     n = len(data["text"])
     for i in range(n):
