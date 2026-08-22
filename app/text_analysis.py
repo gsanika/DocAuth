@@ -49,7 +49,14 @@ def analyze_text_digital(pages_chars):
                 reasons.append(f"font size varies within the line (Δ{size_spread:.1f}pt)")
 
             if line_flagged:
-                findings["flagged_lines"].append({"text": text.strip(), "reasons": reasons})
+                x0 = min(c["x0"] for c in chars)
+                x1 = max(c["x1"] for c in chars)
+                top = min(c["top"] for c in chars)
+                bottom = max(c["bottom"] for c in chars)
+                findings["flagged_lines"].append({
+                    "text": text.strip(), "reasons": reasons,
+                    "bbox": (x0, top, x1, bottom),
+                })
 
     if total_lines > 0:
         ratio = len(findings["flagged_lines"]) / total_lines
