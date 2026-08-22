@@ -26,33 +26,6 @@ Then run:
 streamlit run streamlit_app.py --server.port 8501
 ```
 
-## Deploying to Streamlit Community Cloud
-
-Your error (`ModuleNotFoundError` on `import pytesseract`, or later
-`TesseractNotFoundError`) happens because Streamlit Cloud only installs
-**Python packages** from `requirements.txt` automatically — it does NOT
-install system-level programs like the Tesseract binary itself unless you
-tell it to. Two things must both be true:
-
-1. **`requirements.txt` must be committed and pushed to your GitHub repo**,
-   in the same folder as `streamlit_app.py`. If you only ran
-   `pip install` locally and never committed the file, Cloud never sees it.
-   Double check with `git status` / on GitHub's web UI that the file is
-   actually there.
-2. **`packages.txt` must also be committed**, in the same folder, containing
-   exactly one line: `tesseract-ocr`. This file is already included in this
-   project — it tells Streamlit Cloud to run `apt-get install tesseract-ocr`
-   before starting your app. Without it, `pytesseract` (the Python wrapper)
-   can install fine, but it has nothing to actually talk to.
-
-After pushing both files, go to your app on share.streamlit.io → **Manage
-app** → **Reboot app** (a plain git push sometimes redeploys automatically,
-but a manual reboot guarantees the new packages.txt gets picked up).
-
-If OCR still isn't available for some reason, the app now degrades
-gracefully instead of crashing — it'll show a warning and continue with
-image forensics + metadata only, rather than taking down the whole page.
-
 ## Project structure
 
 ```
