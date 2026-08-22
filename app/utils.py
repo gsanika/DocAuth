@@ -4,7 +4,10 @@ and pull text either from the PDF's real text layer (born-digital PDFs)
 or via OCR (scans / photos / flattened PDFs).
 """
 import io
-import pymupdf as fitz  # PyMuPDF
+try:
+    import pymupdf as fitz  # PyMuPDF — modern import name (1.24+)
+except ImportError:
+    import fitz  # fallback for older PyMuPDF versions that predate the alias
 import pdfplumber
 from PIL import Image
 
