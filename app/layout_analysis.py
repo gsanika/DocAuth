@@ -21,6 +21,9 @@ def _group_lines_from_chars(page_chars):
     for chars in lines:
         chars = sorted(chars, key=lambda c: c["x0"])
         top = chars[0]["top"]
+        bottom = max(c["bottom"] for c in chars)
+        x0 = chars[0]["x0"]
+        x1 = max(c["x1"] for c in chars)
         text = "".join(c["text"] for c in chars)
         colon_char = next((c for c in chars if c["text"] in ":："), None)
         value_start_x = None
@@ -35,6 +38,7 @@ def _group_lines_from_chars(page_chars):
             "colon_x": colon_char["x0"] if colon_char else None,
             "line_start_x": chars[0]["x0"] if chars else None,
             "value_start_x": value_start_x,
+            "bbox": (x0, top, x1, bottom),
         })
     return rows
 
@@ -53,12 +57,17 @@ def _group_lines_from_words(words):
             after_colon = [w for w in ws if w["left"] > colon_word["left"] and w is not colon_word]
             if after_colon:
                 value_start_x = min(w["left"] for w in after_colon)
+        x0 = ws[0]["left"] if ws else None
+        top = ws[0]["top"] if ws else None
+        x1 = max(w["left"] + w["width"] for w in ws) if ws else None
+        bottom = max(w["top"] + w["height"] for w in ws) if ws else None
         rows.append({
-            "top": ws[0]["top"] if ws else None,
+            "top": top,
             "text": text,
             "colon_x": colon_word["left"] if colon_word else None,
-            "line_start_x": ws[0]["left"] if ws else None,
+            "line_start_x": x0,
             "value_start_x": value_start_x,
+            "bbox": (x0, top, x1, bottom) if ws else None,
         })
     return rows
 
@@ -73,6 +82,8 @@ def _analyze_rows(rows):
     starts = [r["line_start_x"] for r in field_rows if r["line_start_x"] is not None]
     colons = [r["colon_x"] for r in field_rows if r["colon_x"] is not None]
 
+    flagged_bboxes_seen = set()
+
     def flag_outliers(values, rows_subset, label):
         if len(values) < 3:
             return
@@ -80,7 +91,10 @@ def _analyze_rows(rows):
         spread = statistics.pstdev(values) or 1.0
         for r, v in zip(rows_subset, values):
             if abs(v - med) > max(2.5 * spread, 4):  # points/pixels tolerance
-                findings["flagged_fields"].append(r["text"].strip())
+                key = r["text"].strip()
+                if key not in flagged_bboxes_seen:
+                    flagged_bboxes_seen.add(key)
+                    findings["flagged_fields"].append({"text": key, "bbox": r.get("bbox")})
                 findings["anomalies"].append(
                     f"Row \"{r['text'].strip()[:40]}\" has {label} offset by "
                     f"{abs(v - med):.1f}pt from the template's usual position — "
@@ -96,8 +110,7 @@ def _analyze_rows(rows):
     flag_outliers(values, [r for r in field_rows if r.get("value_start_x") is not None],
                   "value start position")
 
-    unique_flagged = len(set(findings["flagged_fields"]))
-    findings["score"] = min(100, unique_flagged * 35)
+    findings["score"] = min(100, len(findings["flagged_fields"]) * 35)
     return findings
 
 
